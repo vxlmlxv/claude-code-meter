@@ -50,13 +50,33 @@ export class Store {
         COALESCE(SUM(a.cache_read_tokens), 0) as totalCacheReadTokens,
         COALESCE(SUM(a.cache_creation_tokens), 0) as totalCacheCreationTokens,
         COALESCE(SUM(a.cost_usd), 0) as totalCostUsd,
-        COUNT(a.id) as requestCount
+        COUNT(a.id) as requestCount,
+        COUNT(DISTINCT a.prompt_id) as promptCount
       FROM sessions s
       LEFT JOIN api_requests a ON s.session_id = a.session_id
       GROUP BY s.session_id
       ORDER BY s.last_seen DESC
       LIMIT ?
     `).all(limit) as SessionSummary[];
+  }
+
+  findSession(query: string): SessionSummary | null {
+    const sessions = this.getSessionSummaries(200);
+
+    // 1. Exact match
+    const exact = sessions.find(s => s.sessionId === query);
+    if (exact) return exact;
+
+    // 2. Prefix match
+    const prefix = sessions.find(s => s.sessionId.startsWith(query));
+    if (prefix) return prefix;
+
+    // 3. Substring match (handles renamed sessions like "sdk-telemetry-dashboard-integration")
+    const lower = query.toLowerCase();
+    const substring = sessions.find(s => s.sessionId.toLowerCase().includes(lower));
+    if (substring) return substring;
+
+    return null;
   }
 
   getSessionDetail(sessionId: string): PromptSummary[] {
@@ -103,7 +123,8 @@ export class Store {
         COALESCE(SUM(a.cache_read_tokens), 0) as totalCacheReadTokens,
         COALESCE(SUM(a.cache_creation_tokens), 0) as totalCacheCreationTokens,
         COALESCE(SUM(a.cost_usd), 0) as totalCostUsd,
-        COUNT(a.id) as requestCount
+        COUNT(a.id) as requestCount,
+        COUNT(DISTINCT a.prompt_id) as promptCount
       FROM sessions s
       LEFT JOIN api_requests a ON s.session_id = a.session_id
       WHERE s.session_id = ?

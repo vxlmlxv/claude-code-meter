@@ -27,6 +27,7 @@ export interface SessionSummary {
   totalCacheCreationTokens: number;
   totalCostUsd: number;
   requestCount: number;
+  promptCount: number;
 }
 
 export interface PromptSummary {

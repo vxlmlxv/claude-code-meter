@@ -8,10 +8,15 @@ interface OtlpAttribute {
   };
 }
 
+interface OtlpAnyValue {
+  stringValue?: string;
+  kvlistValue?: { values?: Array<{ key: string; value: OtlpAnyValue }> };
+}
+
 interface OtlpLogRecord {
   timeUnixNano?: string;
   observedTimeUnixNano?: string;
-  body?: { stringValue?: string };
+  body?: OtlpAnyValue;
   attributes?: OtlpAttribute[];
 }
 
@@ -44,6 +49,30 @@ function attrValue(attr: OtlpAttribute): string | number | boolean {
   return '';
 }
 
+function extractEventName(lr: OtlpLogRecord): string {
+  // 1. body.stringValue (most common)
+  if (lr.body?.stringValue) return lr.body.stringValue;
+
+  // 2. body.kvlistValue with an "event.name" key
+  if (lr.body?.kvlistValue?.values) {
+    for (const kv of lr.body.kvlistValue.values) {
+      if (kv.key === 'event.name' && kv.value?.stringValue) {
+        return kv.value.stringValue;
+      }
+    }
+  }
+
+  // 3. "event.name" attribute (some SDK versions)
+  for (const attr of lr.attributes ?? []) {
+    if (attr.key === 'event.name') {
+      const v = attrValue(attr);
+      if (typeof v === 'string') return v;
+    }
+  }
+
+  return '';
+}
+
 export function decodeJsonLogs(body: Buffer): ParsedLogRecord[] {
   const payload: OtlpLogsPayload = JSON.parse(body.toString('utf-8'));
   const records: ParsedLogRecord[] = [];
@@ -52,8 +81,13 @@ export function decodeJsonLogs(body: Buffer): ParsedLogRecord[] {
     for (const sl of rl.scopeLogs ?? []) {
       for (const lr of sl.logRecords ?? []) {
         const timeNano = lr.timeUnixNano ?? lr.observedTimeUnixNano ?? '0';
-        const timestamp = Math.floor(Number(BigInt(timeNano) / 1_000_000n));
-        const name = lr.body?.stringValue ?? '';
+        let timestamp: number;
+        try {
+          timestamp = Math.floor(Number(BigInt(timeNano) / 1_000_000n));
+        } catch {
+          timestamp = Math.floor(Number(timeNano) / 1_000_000);
+        }
+        const name = extractEventName(lr);
         const attributes = new Map<string, string | number | boolean>();
 
         for (const attr of lr.attributes ?? []) {

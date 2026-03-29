@@ -14,7 +14,7 @@ export function showHistory(store: Store): void {
   console.log(chalk.bold.cyan('\n  Session History\n'));
 
   const table = new Table({
-    head: ['Session ID', 'First Seen', 'Last Seen', 'Requests', 'Input', 'Output', 'Cache Read', 'Cost'].map(h => chalk.dim(h)),
+    head: ['Session ID', 'First Seen', 'Last Seen', 'Prompts', 'Requests', 'Input', 'Output', 'Cache Read', 'Cost'].map(h => chalk.dim(h)),
     chars: { top: '─', 'top-mid': '┬', 'top-left': '┌', 'top-right': '┐', bottom: '─', 'bottom-mid': '┴', 'bottom-left': '└', 'bottom-right': '┘', left: '│', 'left-mid': '├', mid: '─', 'mid-mid': '┼', right: '│', 'right-mid': '┤', middle: '│' },
   });
 
@@ -23,6 +23,7 @@ export function showHistory(store: Store): void {
       truncateId(s.sessionId, 12),
       formatDate(s.firstSeen),
       formatDate(s.lastSeen),
+      String(s.promptCount),
       String(s.requestCount),
       formatTokens(s.totalInputTokens),
       formatTokens(s.totalOutputTokens),
@@ -36,9 +37,7 @@ export function showHistory(store: Store): void {
 }
 
 export function showSession(store: Store, sessionId: string): void {
-  // Try to find session by prefix match
-  const sessions = store.getSessionSummaries(100);
-  const matched = sessions.find(s => s.sessionId.startsWith(sessionId));
+  const matched = store.findSession(sessionId);
 
   if (!matched) {
     console.log(chalk.red(`Session not found: ${sessionId}`));
@@ -50,11 +49,12 @@ export function showSession(store: Store, sessionId: string): void {
   const prompts = store.getSessionDetail(fullId);
   const totals = store.getSessionTotals(fullId);
 
-  console.log(chalk.bold.cyan(`\n  Session: ${truncateId(fullId, 16)}\n`));
+  console.log(chalk.bold.cyan(`\n  Session: ${fullId}\n`));
 
   if (totals) {
     console.log(`  ${chalk.dim('First seen:')} ${formatDate(totals.firstSeen)}`);
     console.log(`  ${chalk.dim('Last seen:')}  ${formatDate(totals.lastSeen)}`);
+    console.log(`  ${chalk.dim('Prompts:')}    ${totals.promptCount}`);
     console.log(`  ${chalk.dim('Requests:')}   ${totals.requestCount}`);
     console.log(`  ${chalk.dim('Total cost:')} ${chalk.green.bold(formatCost(totals.totalCostUsd))}`);
     console.log();

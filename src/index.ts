@@ -8,6 +8,8 @@ import { createOtlpReceiver } from './server/otlp-receiver.js';
 import { Aggregator } from './aggregator/aggregator.js';
 import { LiveDashboard } from './dashboard/live.js';
 import { showHistory, showSession } from './dashboard/report.js';
+import { runStatusLine } from './dashboard/statusline.js';
+import { runSetup, runUnsetup, runStatus } from './setup.js';
 
 const DEFAULT_DB = join(homedir(), '.claude-code-meter', 'data.db');
 const DEFAULT_PORT = 4318;
@@ -18,6 +20,29 @@ program
   .name('claude-code-meter')
   .description('Real-time token usage dashboard for Claude Code')
   .version('0.1.0');
+
+program
+  .command('setup')
+  .description('Configure Claude Code to export telemetry to the meter automatically')
+  .option('-p, --port <port>', 'OTLP receiver port', String(DEFAULT_PORT))
+  .option('--no-statusline', 'Skip statusline configuration')
+  .action((opts) => {
+    runSetup({ port: opts.port, statusline: opts.statusline });
+  });
+
+program
+  .command('unsetup')
+  .description('Remove telemetry configuration from Claude Code settings')
+  .action(() => {
+    runUnsetup();
+  });
+
+program
+  .command('status')
+  .description('Check if Claude Code is configured for telemetry export')
+  .action(() => {
+    runStatus();
+  });
 
 program
   .command('serve', { isDefault: true })
@@ -36,6 +61,8 @@ program
 
     const receiver = createOtlpReceiver(port, (events) => {
       aggregator.handleEvents(events);
+    }, (msg) => {
+      dashboard.addLog(msg);
     });
 
     await receiver.start();
@@ -95,6 +122,13 @@ program
     const output = store.exportData({ format, since });
     process.stdout.write(output + '\n');
     closeDb();
+  });
+
+program
+  .command('statusline')
+  .description('Output a status line for Claude Code (reads JSON from stdin)')
+  .action(async () => {
+    await runStatusLine();
   });
 
 program.parse();

@@ -4,8 +4,19 @@ import type { Aggregator } from '../aggregator/aggregator.js';
 import type { LiveState } from '../types.js';
 import { formatTokens, formatCost, formatDuration, truncateModel, formatTimestamp, truncateId } from './format.js';
 
+const ENV_HINT = [
+  'CLAUDE_CODE_ENABLE_TELEMETRY=1 \\',
+  'OTEL_METRICS_EXPORTER=otlp \\',
+  'OTEL_LOGS_EXPORTER=otlp \\',
+  'OTEL_EXPORTER_OTLP_PROTOCOL=http/json \\',
+  'OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \\',
+  'claude',
+];
+
 export class LiveDashboard {
   private state: LiveState | null = null;
+  private logLines: string[] = [];
+  private maxLogLines = 4;
 
   constructor(private aggregator: Aggregator) {
     this.aggregator.on('update', (state: LiveState) => {
@@ -16,10 +27,17 @@ export class LiveDashboard {
     process.stdout.on('resize', () => this.render());
   }
 
+  addLog(msg: string): void {
+    this.logLines.push(msg);
+    if (this.logLines.length > this.maxLogLines) {
+      this.logLines.shift();
+    }
+    this.render();
+  }
+
   render(): void {
     const state = this.state;
 
-    // Clear screen and move cursor to top
     process.stdout.write('\x1b[2J\x1b[H');
 
     console.log(chalk.bold.cyan('  claude-code-meter') + chalk.dim('  ▸ Real-time token usage\n'));
@@ -27,11 +45,15 @@ export class LiveDashboard {
     if (!state || !state.currentSessionId) {
       console.log(chalk.yellow('  Waiting for data...\n'));
       console.log(chalk.dim('  Start Claude Code with telemetry enabled:'));
-      console.log(chalk.dim('  CLAUDE_CODE_ENABLE_TELEMETRY=1 \\'));
-      console.log(chalk.dim('  OTEL_METRICS_EXPORTER=otlp \\'));
-      console.log(chalk.dim('  OTEL_LOGS_EXPORTER=otlp \\'));
-      console.log(chalk.dim('  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \\'));
-      console.log(chalk.dim('  claude'));
+      for (const line of ENV_HINT) {
+        console.log(chalk.dim('  ' + line));
+      }
+      if (this.logLines.length > 0) {
+        console.log();
+        for (const line of this.logLines) {
+          console.log(chalk.dim('  ' + line));
+        }
+      }
       return;
     }
 
@@ -69,7 +91,9 @@ export class LiveDashboard {
         [chalk.dim('Cache Read'), chalk.white(formatTokens(s.totalCacheReadTokens)),
          chalk.dim('Cache Write'), chalk.white(formatTokens(s.totalCacheCreationTokens))],
         [chalk.dim('Cost'), chalk.green.bold(formatCost(s.totalCostUsd)),
-         chalk.dim('Requests'), chalk.white(String(s.requestCount))],
+         chalk.dim('Prompts'), chalk.white(String(s.promptCount))],
+        [chalk.dim('Requests'), chalk.white(String(s.requestCount)),
+         '', ''],
       );
       console.log(sessionTable.toString());
       console.log();
@@ -125,10 +149,8 @@ export class LiveDashboard {
     console.log(chalk.green(`  Listening on :${port}\n`));
     console.log(chalk.yellow('  Waiting for data...\n'));
     console.log(chalk.dim('  Start Claude Code with telemetry enabled:'));
-    console.log(chalk.dim('  CLAUDE_CODE_ENABLE_TELEMETRY=1 \\'));
-    console.log(chalk.dim('  OTEL_METRICS_EXPORTER=otlp \\'));
-    console.log(chalk.dim('  OTEL_LOGS_EXPORTER=otlp \\'));
-    console.log(chalk.dim('  OTEL_EXPORTER_OTLP_ENDPOINT=http://localhost:4318 \\'));
-    console.log(chalk.dim('  claude'));
+    for (const line of ENV_HINT) {
+      console.log(chalk.dim('  ' + line));
+    }
   }
 }
